@@ -5,7 +5,7 @@ Gofile 大文件分享。使用 Rust 从
 [MusicBot-Go](https://github.com/liuran001/MusicBot-Go) 的加密/签名逻辑出发，
 
 
-- **库名**：`kgmusicbot`
+- **库名**：`kgmusic-api`
 - **命令行**：`kugou-music`
 - **协议**：GPL-3.0
 
@@ -227,24 +227,6 @@ kugou-music play   --url "晴天"    # 只打印地址
 `play` 会依次探测 `mpv` / `ffplay` / `mplayer` / `cvlc` / `afplay`，也可用
 `KUGOU_PLAYER=mpv kugou-music play ...` 指定；找不到播放器时只打印地址供你自行使用。
 
-```text
-🎵 晴天 - 周杰伦  [无损FLAC]
-音频流: http://fs.youthandroid2.kugou.com/...
-```
-
-下载成功后最后一行输出与原版本兼容：
-
-```text
-FILE|文件路径|文件名|歌曲名|歌手|歌词状态|音质|gofile链接
-```
-
-运行时文件默认写入**当前工作目录**，
-可用环境变量 `KUGOU_MUSIC_DIR` 指定其他目录：
-
-```bash
-KUGOU_MUSIC_DIR=~/.kugou-music kugou-music status
-```
-
 ## 🧱 模块
 
 | 模块 | 说明 |
@@ -257,22 +239,6 @@ KUGOU_MUSIC_DIR=~/.kugou-music kugou-music status
 | `model` | `Device` / `Session` / `SearchResult` / `TrackInfo` 等 |
 | `error` | 统一错误类型 `Error` / `Result` |
 
-## ✅ 测试与正确性
-
-```bash
-cargo test
-```
-
-- `crypto::tests`、`client::tests`、`session::tests`、`util::tests`：单元与往返测试。
-- `tests/parity.rs`：与原 Python 实现的逐项对照 + 标准向量校验：
-  - MD5、Web/Android 签名、`sign_key`、`mid`、Cookie、默认查询参数 —— 期望值由原
-    Python 代码直接运行得到；
-  - RSA 原始加密 —— 期望值由 Python 大整数 `pow(m, e, n)` 独立计算；
-  - AES-CBC —— 使用 NIST SP 800-38A 的 AES-128 / AES-256 标准向量。
-
-> 移植过程中发现并修复了一处兼容性问题：原 Python 版本的 RSA 公钥 base64 为单行
-> 216 字符，而 Rust 的 `rsa` crate 使用严格的 RFC 7468 解析器，会拒绝超长行；
-> 因此公钥按 64 字符折行（内容完全相同）。
 
 ## 📁 运行时文件
 
