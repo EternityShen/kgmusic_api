@@ -1,0 +1,38 @@
+[package]
+name = "kgmusic_api"
+version = "0.1.0"
+edition = "2021"
+rust-version = "1.85"
+description = "酷狗概念版 (Kugou Concept) 音乐搜索 / 扫码登录 / 下载库，支持无损音质、歌词与封面内嵌、Gofile 分享"
+license = "GPL-3.0"
+readme = "README.md"
+keywords = ["kugou", "music", "downloader", "flac", "lyrics"]
+categories = ["multimedia::audio", "api-bindings"]
+
+[dependencies]
+aes = "0.8"
+base64 = "0.22"
+chrono = "0.4"
+lofty = "0.22"
+md-5 = "0.10"
+qrcode = { version = "0.14", default-features = false, features = ["image"] }
+image = { version = "0.25", default-features = false, features = ["png"] }
+rand = "0.8"
+reqwest = { version = "0.13", features = ["blocking", "json", "multipart", "query"] }
+rsa = "0.9"
+serde = { version = "1", features = ["derive"] }
+serde_json = { version = "1", features = ["preserve_order"] }
+thiserror = "2"
+url = "2"
+uuid = { version = "1", features = ["v4"] }
+
+[dev-dependencies]
+tempfile = "3"
+
+[[bin]]
+name = "kugou-music"
+path = "src/main.rs"
+
+[profile.release]
+lto = true
+codegen-units = 1
