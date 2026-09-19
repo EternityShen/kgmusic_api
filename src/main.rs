@@ -23,11 +23,11 @@ use std::path::PathBuf;
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
 
-use kgmusicbot::download::{download_song, resolve_song, DownloadOptions};
-use kgmusicbot::session::{
+use kgmusic_api::download::{download_song, resolve_song, DownloadOptions};
+use kgmusic_api::session::{
     has_usable_session, load_quality, load_session, save_quality, Paths, Quality, SearchCache,
 };
-use kgmusicbot::{render_qr_png, sanitize_filename, Api, Error, QrCodeInfo, Result, SearchResult};
+use kgmusic_api::{render_qr_png, sanitize_filename, Api, Error, QrCodeInfo, Result, SearchResult};
 
 const HELP: &str = "\
 酷狗概念版音乐 CLI

@@ -2,15 +2,15 @@
 //!
 //! 搜索不需要登录。
 
-use kgmusicbot::{Api, Paths};
+use kgmusic_api::{Api, Paths};
 
-fn main() -> kgmusicbot::Result<()> {
+fn main() -> kgmusic_api::Result<()> {
     let keyword = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "晴天".to_string());
     let api = Api::new(Paths::current())?;
 
-    let results = api.search(&keyword, 8)?;
+    let results = api.search(&keyword, 10)?;
     if results.is_empty() {
         println!("未找到 '{keyword}' 的搜索结果");
         return Ok(());

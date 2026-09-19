@@ -5,12 +5,12 @@
 
 use std::collections::BTreeMap;
 
-use kgmusicbot::crypto::{
+use kgmusic_api::crypto::{
     aes_cbc_encrypt_hex, build_concept_cookie, calculate_mid, concept_md5, concept_sign_key,
     concept_signature_android, concept_signature_web, default_query, hex_decode,
     rsa_pkcs1v15_encrypt_hex, rsa_raw_encrypt_hex,
 };
-use kgmusicbot::{Device, Session};
+use kgmusic_api::{Device, Session};
 
 fn params() -> BTreeMap<String, String> {
     let mut p = BTreeMap::new();
