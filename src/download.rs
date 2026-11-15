@@ -6,11 +6,12 @@
 
 use std::path::PathBuf;
 
+use serde::{Deserialize, Serialize};
+
 use crate::client::Api;
 use crate::error::{Error, Result};
 use crate::media::{embed_cover, embed_lyrics};
 use crate::model::{SearchResult, Session, SongUrl, TrackInfo};
-use crate::session::Quality;
 use crate::util::sanitize_filename;
 
 /// 实际拿到的音质档位。
@@ -147,14 +148,106 @@ impl DownloadOutcome {
     }
 }
 
+/// 音质档位。
+///
+/// 请求高于账号权限的音质时，[`resolve_song`] 会按 `HiRes → Lossless → High320 →
+/// Standard` 逐档降级，直到拿到真正可用的地址。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+pub enum Quality {
+    /// 标准 128kbps MP3。
+    #[default]
+    Standard,
+    /// 高品质 320kbps。
+    High320,
+    /// 无损 FLAC。
+    Lossless,
+    /// Hi-Res（需要更高权限，通常会降级到无损）。
+    HiRes,
+}
+
+impl Quality {
+    /// 传给接口的音质名。
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Quality::HiRes => "high",
+            Quality::Lossless => "lossless",
+            Quality::High320 => "high_320",
+            Quality::Standard => "standard",
+        }
+    }
+
+    /// 用于展示的中文标签。
+    pub fn label(self) -> &'static str {
+        match self {
+            Quality::HiRes => "Hi-Res",
+            Quality::Lossless => "无损FLAC",
+            Quality::High320 => "高品质320",
+            Quality::Standard => "标准128",
+        }
+    }
+
+    /// 是否为无损格式（flac/ape/wav，用于决定是否上传 Gofile）。
+    pub fn is_lossless(self) -> bool {
+        matches!(self, Quality::HiRes | Quality::Lossless)
+    }
+
+    /// 期望音质对应的、从高到低排列的候选档位（标准音质总会被追加为兜底）。
+    pub fn preferred_tiers(self) -> &'static [QualityTier] {
+        match self {
+            Quality::HiRes => &[
+                QualityTier::HiRes,
+                QualityTier::Lossless,
+                QualityTier::High320,
+            ],
+            Quality::Lossless => &[QualityTier::Lossless, QualityTier::High320],
+            Quality::High320 => &[QualityTier::High320],
+            Quality::Standard => &[],
+        }
+    }
+}
+
+/// 由期望音质生成候选 `(hash, tier)` 列表（高音质无权限时逐档降级）。
+///
+/// `preferred` 是从高到低排列的、可接受的音质档位；标准音质总会被追加为兜底。
+fn candidates_for(
+    preferred: &[QualityTier],
+    res_hash: &str,
+    sq_hash: &str,
+    hq_hash: &str,
+    hash: &str,
+) -> Vec<(String, QualityTier)> {
+    let pick = |tier: QualityTier| -> Option<(String, QualityTier)> {
+        let h = match tier {
+            QualityTier::HiRes => res_hash,
+            QualityTier::Lossless => sq_hash,
+            QualityTier::High320 => hq_hash,
+            QualityTier::Standard => hash,
+        };
+        if h.is_empty() {
+            None
+        } else {
+            Some((h.to_string(), tier))
+        }
+    };
+
+    let mut candidates: Vec<(String, QualityTier)> = Vec::new();
+    for tier in preferred {
+        if let Some(c) = pick(*tier) {
+            candidates.push(c);
+        }
+    }
+    // 标准音质始终作为最终兜底
+    if !candidates.iter().any(|(_, t)| *t == QualityTier::Standard) {
+        candidates.push((hash.to_string(), QualityTier::Standard));
+    }
+    candidates
+}
+
 /// 解析某首歌当前账号真正可用的音频流地址。
 ///
-/// 先取网关详情补齐哈希，再按候选音质依次请求 `/v5/url`：
-///
-/// - [`Quality::High`]：Hi-Res → 无损 FLAC → 320kbps → 128kbps
-/// - [`Quality::Standard`]：128kbps
-///
-/// 服务端返回无权限（如 `status=2`）时自动降级，全部失败才返回错误。
+/// 先取网关详情补齐哈希，再按 [`Quality::preferred_tiers`] 生成的候选音质依次请求
+/// `/v5/url`。服务端返回无权限（如 `status=2`）时自动降级，标准音质兜底，
+/// 全部失败才返回错误。
 pub fn resolve_song(
     api: &Api,
     session: &mut Session,
@@ -199,19 +292,13 @@ pub fn resolve_song(
         ),
     };
 
-    let mut candidates: Vec<(String, QualityTier)> = Vec::new();
-    if quality == Quality::High {
-        if !res_hash.is_empty() {
-            candidates.push((res_hash, QualityTier::HiRes));
-        }
-        if !sq_hash.is_empty() {
-            candidates.push((sq_hash, QualityTier::Lossless));
-        }
-        if !hq_hash.is_empty() {
-            candidates.push((hq_hash, QualityTier::High320));
-        }
-    }
-    candidates.push((song.hash.clone(), QualityTier::Standard));
+    let candidates = candidates_for(
+        quality.preferred_tiers(),
+        &res_hash,
+        &sq_hash,
+        &hq_hash,
+        &song.hash,
+    );
 
     let mut failures: Vec<String> = Vec::new();
     for (hash, tier) in candidates {
@@ -266,6 +353,17 @@ pub fn download_song(
     song: &SearchResult,
     options: DownloadOptions,
 ) -> Result<DownloadOutcome> {
+    download_song_with_dir(api, session, song, options, None)
+}
+
+/// [`download_song`] 的变体，允许指定下载目录（为 `None` 时用默认 `downloads/`）。
+pub fn download_song_with_dir(
+    api: &Api,
+    session: &mut Session,
+    song: &SearchResult,
+    options: DownloadOptions,
+    output_dir: Option<PathBuf>,
+) -> Result<DownloadOutcome> {
     let resolved = resolve_song(api, session, song, options.quality)?;
     let ResolvedSong {
         song_url,
@@ -289,7 +387,7 @@ pub fn download_song(
     };
     let filename = format!("{safe_name}{ext}");
 
-    let dir = api.paths().downloads_dir();
+    let dir = output_dir.unwrap_or_else(|| api.paths().downloads_dir());
     std::fs::create_dir_all(&dir)?;
     let expected = dir.join(&filename);
     let skipped = expected.exists();

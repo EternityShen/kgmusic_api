@@ -10,7 +10,7 @@ use kgmusic_api::crypto::{
     concept_signature_android, concept_signature_web, default_query, hex_decode,
     rsa_pkcs1v15_encrypt_hex, rsa_raw_encrypt_hex,
 };
-use kgmusic_api::{Device, Session};
+use kgmusic_api::model::{Device, Session};
 
 fn params() -> BTreeMap<String, String> {
     let mut p = BTreeMap::new();

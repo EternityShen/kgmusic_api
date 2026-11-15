@@ -2,21 +2,22 @@
 //!
 //! 搜索不需要登录。
 
-use kgmusic_api::{Api, Paths};
+use kgmusic_api::MusicSource;
 
 fn main() -> kgmusic_api::Result<()> {
     let keyword = std::env::args()
         .nth(1)
         .unwrap_or_else(|| "晴天".to_string());
-    let api = Api::new(Paths::current())?;
+    // 登录数据存储路径（不存在会自动创建）
+    let source = MusicSource::new("./data")?;
 
-    let results = api.search(&keyword, 10)?;
-    if results.is_empty() {
+    let songs = source.search(&keyword, 10)?;
+    if songs.is_empty() {
         println!("未找到 '{keyword}' 的搜索结果");
         return Ok(());
     }
-    println!("搜索 '{keyword}' 共 {} 条结果:\n", results.len());
-    for (i, s) in results.iter().enumerate() {
+    println!("搜索 '{keyword}' 共 {} 条结果:\n", songs.len());
+    for (i, s) in songs.iter().enumerate() {
         let tag = if s.sq_hash.is_empty() {
             ""
         } else {

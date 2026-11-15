@@ -1,65 +1,52 @@
-//! # kgmusicbot — 酷狗概念版音乐库
+//! # kgmusic_api — 酷狗概念版音源 API 客户端
 //!
-//! 用 Rust 重新实现了 [MusicBot-Go](https://github.com/liuran001/MusicBot-Go)
-//! 中酷狗概念版（Kugou Concept）的加密 / 签名与接口调用，并提供搜索、扫码登录、
-//! 多音质下载、歌词与封面内嵌、Gofile 分享等完整能力。
+//! 用 Rust 实现的酷狗概念版（Kugou Concept）音源，对外暴露一个统一的客户端
+//! [`MusicSource`]，提供搜索、扫码登录、获取播放地址 / 音乐数据、歌词、封面、
+//! 下载等能力，全部返回内部数据结构（[`Song`] 等）。
+//!
+//! ## 快速开始
+//!
+//! ```no_run
+//! use kgmusic_api::{MusicSource, Quality};
+//!
+//! # fn main() -> kgmusic_api::Result<()> {
+//! // 创建客户端：传入登录数据的存储路径（&str / String / Path 均可）
+//! let source = MusicSource::new("./data")?;
+//!
+//! // 1. 搜索（不需要登录）
+//! let songs = source.search("晴天", 8)?;
+//! for (i, song) in songs.iter().enumerate() {
+//!     println!("{}. {} - {} | {}", i + 1, song.name, song.artist, song.album);
+//! }
+//!
+//! // 2. 扫码登录（首次使用）
+//! if !source.is_logged_in() {
+//!     let qr = source.create_qrcode()?;
+//!     std::fs::write("qrcode.png", &qr.png)?;
+//!     println!("请用酷狗概念版 APP 扫描 qrcode.png");
+//!     source.wait_for_login(std::time::Duration::from_secs(180))?;
+//! }
+//!
+//! // 3. 获取播放地址（需要登录，自动按可用音质降级）
+//! let first = &songs[0];
+//! let (url, quality) = source.song_url(first, Quality::Lossless)?;
+//! println!("实际音质 {} -> {url}", quality.label());
+//! # Ok(())
+//! # }
+//! ```
 //!
 //! ## 模块
 //!
 //! | 模块 | 说明 |
 //! |:--|:--|
+//! | [`source`] | 对外客户端 [`MusicSource`] 与主数据结构 [`Song`] / [`Quality`] |
+//! | [`client`] | 底层 HTTP 接口（搜索 / 网关 / 登录 / 下载链接） |
 //! | [`crypto`] | MD5 签名、AES-CBC、RSA、设备信息、Cookie 构建 |
-//! | [`client`] | 搜索、设备注册、扫码登录、获取下载链接、下载文件 |
 //! | [`media`] | 歌词 / 封面获取，标签内嵌，二维码 PNG，Gofile 上传 |
-//! | [`download`] | 一站式下载流程（含 Hi-Res → 无损 → MP3 降级） |
-//! | [`session`] | 运行时文件目录、会话 / 音质 / 搜索缓存读写 |
-//! | [`model`] | 数据结构 |
+//! | [`download`] | 一站式下载流程（多档音质自动降级） |
+//! | [`session`] | 会话 / 存储路径读写 |
+//! | [`model`] | 接口原始响应的数据结构 |
 //! | [`error`] | 统一错误类型 |
-//!
-//! ## 快速开始
-//!
-//! ```no_run
-//! use kgmusicbot::{Api, DownloadOptions, Paths, Quality};
-//! use kgmusicbot::session::{load_session, save_session};
-//!
-//! # fn main() -> kgmusicbot::Result<()> {
-//! let api = Api::new(Paths::current())?;
-//!
-//! // 1. 搜索
-//! let results = api.search("晴天", 8)?;
-//! for (i, song) in results.iter().enumerate() {
-//!     println!("{}. {} - {}", i + 1, song.name, song.artist);
-//! }
-//!
-//! // 2. 下载第一首（高品质 + 歌词内嵌）
-//! let mut session = load_session(api.paths())?;
-//! let outcome = kgmusicbot::download_song(
-//!     &api,
-//!     &mut session,
-//!     &results[0],
-//!     DownloadOptions::new(Quality::High, true),
-//! )?;
-//! println!("{}", outcome.file_line());
-//! # Ok(())
-//! # }
-//! ```
-//!
-//! 扫码登录：
-//!
-//! ```no_run
-//! # use kgmusicbot::{Api, Paths};
-//! # fn main() -> kgmusicbot::Result<()> {
-//! let api = Api::new(Paths::current())?;
-//! let mut session = kgmusicbot::load_session(api.paths())?;
-//! let qr = api.create_qrcode(&mut session)?;      // 生成二维码
-//! println!("{}", qr.url);
-//! let status = api.check_qrcode(&mut session)?;   // 轮询扫码状态
-//! if status.status == 4 {
-//!     println!("登录成功: {:?}", status.nickname);
-//! }
-//! # Ok(())
-//! # }
-//! ```
 
 pub mod client;
 pub mod crypto;
@@ -68,21 +55,18 @@ pub mod error;
 pub mod media;
 pub mod model;
 pub mod session;
+pub mod source;
 mod util;
 
-pub use client::{quality_code, Api};
-pub use crypto::{concept_md5, concept_sign_key, concept_signature_android, concept_signature_web};
-pub use download::{
-    download_song, resolve_song, search_and_download, stream_song, DownloadOptions,
-    DownloadOutcome, QualityTier, ResolvedSong,
+pub use source::{
+    DownloadOutcome, MusicSource, QrCheck, QrCode, QrStatus, Quality, Search, Song, UserProfile,
 };
+
 pub use error::{Error, Result};
-pub use media::{embed_cover, embed_lyrics, render_qr_png};
-pub use model::{
-    Device, QrCheck, QrCodeInfo, SearchResult, Session, SongMedia, SongUrl, TrackInfo,
-};
-pub use session::{
-    has_usable_session, load_quality, load_session, save_quality, save_session, Paths, Quality,
-    SearchCache,
-};
 pub use util::sanitize_filename;
+
+/// 便捷重导出：底层接口原始数据结构（一般无需直接使用）。
+pub mod prelude {
+    pub use crate::model::{Device, Session, TrackInfo};
+    pub use crate::source::{MusicSource, Quality, Song};
+}

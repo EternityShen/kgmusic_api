@@ -83,10 +83,10 @@ impl Api {
     /// 需要区分「没有歌词」时用 [`Api::fetch_lyrics`]（返回 `Option<String>`）。
     ///
     /// ```no_run
-    /// # use kgmusicbot::{Api, Paths};
-    /// # fn main() -> kgmusicbot::Result<()> {
-    /// let api = Api::new(Paths::current())?;
-    /// let lrc: String = api.fetch_lyrics_text("b3a52a7a958bf0aed0ebfba2e9a818b7")?;
+    /// # use kgmusic_api::MusicSource;
+    /// # fn main() -> kgmusic_api::Result<()> {
+    /// let source = MusicSource::new("./data")?;
+    /// let lrc: String = source.lyrics("b3a52a7a958bf0aed0ebfba2e9a818b7")?.unwrap_or_default();
     /// println!("{lrc}");
     /// # Ok(())
     /// # }

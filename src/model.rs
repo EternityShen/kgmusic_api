@@ -50,6 +50,9 @@ pub struct Session {
     pub qr_status: i64,
     #[serde(default)]
     pub nickname: String,
+    /// 用户头像 URL（登录响应里的 `headurl` / `pic`，可能为空）。
+    #[serde(default)]
+    pub avatar: String,
     #[serde(default)]
     pub login_time: String,
     #[serde(default)]
@@ -85,6 +88,9 @@ pub struct SearchResult {
     pub audio_id: String,
     #[serde(default)]
     pub mix_song_id: String,
+    /// 专辑封面图片 URL（搜索接口直接返回，尺寸占位符已替换为 480）。
+    #[serde(default)]
+    pub cover_url: Option<String>,
 }
 
 /// 网关返回的歌曲详情。

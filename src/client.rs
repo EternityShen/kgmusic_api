@@ -107,6 +107,7 @@ impl Api {
                 duration: item.get("Duration").and_then(Value::as_i64).unwrap_or(0),
                 audio_id: value_string(item.get("AudioID")),
                 mix_song_id: value_string(item.get("MixSongID")),
+                cover_url: parse_search_cover(&item),
             });
         }
         results.truncate(limit);
@@ -401,6 +402,7 @@ impl Api {
 
         let raw_status = parse_status(resp_data.get("status"));
         let nickname = value_string(resp_data.get("nickname")).trim().to_string();
+        let avatar = parse_avatar(Some(&resp_data));
         let token = value_string(resp_data.get("token")).trim().to_string();
         let userid = value_string(resp_data.get("userid")).trim().to_string();
 
@@ -421,6 +423,9 @@ impl Api {
             state.userid = userid.clone();
             if !nickname.is_empty() {
                 state.nickname = nickname;
+            }
+            if !avatar.is_empty() {
+                state.avatar = avatar;
             }
             state.login_time = now_iso8601_utc();
             state.session_source = "concept_qr".into();
@@ -616,6 +621,26 @@ fn parse_status(v: Option<&Value>) -> i64 {
     }
 }
 
+/// 从登录 / 用户信息响应里解析头像 URL。
+///
+/// 酷狗不同接口的头像字段名不统一（`headurl` / `pic` / `avatar` / `userimg` 等），
+/// 这里按优先级依次尝试，取不到返回 `None`。
+fn parse_avatar(v: Option<&Value>) -> String {
+    const FIELDS: &[&str] = &[
+        "headurl", "head_url", "pic", "avatar", "userimg", "user_img",
+    ];
+    let Some(v) = v else {
+        return String::new();
+    };
+    for key in FIELDS {
+        let s = value_string(v.get(*key)).trim().to_string();
+        if !s.is_empty() {
+            return s;
+        }
+    }
+    String::new()
+}
+
 /// 设置环境变量 `KUGOU_DEBUG=1` 时，把接口原始响应打印到 stderr，便于排查问题。
 fn debug_dump(label: &str, data: &Value) {
     if std::env::var_os("KUGOU_DEBUG").is_some() {
@@ -652,6 +677,23 @@ fn extract_first_item(data: &Value) -> Option<Value> {
     } else {
         None
     }
+}
+
+/// 从搜索结果里取出专辑封面 URL。
+///
+/// 酷狗搜索接口的封面字段可能是 `AlbumImage` 或 `Image`，且带 `{size}` 占位符，
+/// 这里统一替换成 480。取不到时返回 `None`。
+fn parse_search_cover(item: &Value) -> Option<String> {
+    let raw = ["AlbumImage", "Image", "SingerImage"]
+        .iter()
+        .map(|k| value_string(item.get(k)))
+        .find(|s| !s.trim().is_empty())?;
+    let raw = raw.trim();
+    if raw.is_empty() {
+        return None;
+    }
+    let sized = raw.replace("{size}", "480");
+    Some(sized)
 }
 
 /// 解析网关返回的单条歌曲信息。
@@ -713,6 +755,19 @@ mod tests {
     }
 
     #[test]
+    fn parse_avatar_reads_common_fields() {
+        // headurl 优先
+        let v = json!({"headurl": "http://a/head.jpg", "pic": "http://a/pic.jpg"});
+        assert_eq!(parse_avatar(Some(&v)), "http://a/head.jpg");
+        // 没有 headurl 时回退到 pic
+        let v = json!({"pic": "http://a/pic.jpg"});
+        assert_eq!(parse_avatar(Some(&v)), "http://a/pic.jpg");
+        // 都没有 → 空串
+        assert_eq!(parse_avatar(Some(&json!({"nickname": "x"}))), "");
+        assert_eq!(parse_avatar(None), "");
+    }
+
+    #[test]
     fn qr_url_encodes_param() {
         let url = build_qr_url("abc123").unwrap();
         assert!(
@@ -728,6 +783,23 @@ mod tests {
         assert!(extract_first_item(&flat).is_some());
         let empty = json!({"data": []});
         assert!(extract_first_item(&empty).is_none());
+    }
+
+    #[test]
+    fn parse_search_cover_reads_album_image_and_sizes() {
+        let item = json!({"AlbumImage": "http://imge.kugou.com/stdmusic/{size}/a.jpg"});
+        assert_eq!(
+            parse_search_cover(&item).as_deref(),
+            Some("http://imge.kugou.com/stdmusic/480/a.jpg")
+        );
+        // 没有 AlbumImage 时回退到 Image
+        let fallback = json!({"Image": "http://imge.kugou.com/{size}/b.jpg"});
+        assert_eq!(
+            parse_search_cover(&fallback).as_deref(),
+            Some("http://imge.kugou.com/480/b.jpg")
+        );
+        // 两个都没有 → None
+        assert_eq!(parse_search_cover(&json!({"SongName": "x"})), None);
     }
 
     #[test]
