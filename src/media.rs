@@ -38,17 +38,36 @@ impl Api {
             .send()?
             .json()?;
 
-        let candidate = match data
+        if data.get("status").and_then(Value::as_i64) != Some(200) {
+            return Ok(None);
+        }
+
+        let candidates = data
             .get("candidates")
             .and_then(Value::as_array)
-            .and_then(|list| list.first())
-        {
-            Some(c) => c,
-            None => return Ok(None),
-        };
-        let id = value_string(candidate.get("id"));
-        let accesskey = value_string(candidate.get("accesskey"));
+            .cloned()
+            .unwrap_or_default();
+        if candidates.is_empty() {
+            return Ok(None);
+        }
 
+        // 依次尝试每个候选，直到某条成功拿到 LRC 文本
+        for candidate in &candidates {
+            let id = value_string(candidate.get("id"));
+            let accesskey = value_string(candidate.get("accesskey"));
+            if id.trim().is_empty() || accesskey.trim().is_empty() {
+                continue;
+            }
+
+            if let Some(text) = self.download_lyrics(&id, &accesskey, hash_val)? {
+                return Ok(Some(text));
+            }
+        }
+        Ok(None)
+    }
+
+    /// 用单个候选的 `id` + `accesskey` 下载 LRC 文本；失败返回 `Ok(None)`。
+    fn download_lyrics(&self, id: &str, accesskey: &str, hash_val: &str) -> Result<Option<String>> {
         let now_ms = chrono::Utc::now().timestamp_millis().to_string();
         let data2: Value = self
             .http()
@@ -56,8 +75,8 @@ impl Api {
             .query(&[
                 ("ver", "1"),
                 ("client", "pc"),
-                ("id", id.as_str()),
-                ("accesskey", accesskey.as_str()),
+                ("id", id),
+                ("accesskey", accesskey),
                 ("fmt", "lrc"),
                 ("charset", "utf8"),
                 ("hash", hash_val),

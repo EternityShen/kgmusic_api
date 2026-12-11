@@ -257,7 +257,7 @@ fn from_internal_tier(tier: QualityTier) -> Quality {
 /// # Ok(())
 /// # }
 /// ```
-#[derive(Debug)]
+#[derive(Debug, Clone)]
 pub struct MusicSource {
     api: Api,
     paths: Paths,
@@ -389,6 +389,15 @@ impl MusicSource {
     /// 获取 LRC 歌词文本，没有则返回 `None`。**不需要登录**。
     pub fn lyrics(&self, hash: &str) -> Result<Option<String>> {
         self.api.fetch_lyrics(hash)
+    }
+
+    /// 获取某首歌的 LRC 歌词（用 [`Song::hash`]），没有则返回 `None`。**不需要登录**。
+    ///
+    /// 是 [`lyrics`](Self::lyrics) 的便捷版。注意 [`search`](Self::search) 返回的
+    /// `Song.lyrics` 字段默认是 `None`，需要主动调用本方法（或
+    /// [`full_song`](Self::full_song)）才会填充。
+    pub fn song_lyrics(&self, song: &Song) -> Result<Option<String>> {
+        self.lyrics(&song.hash)
     }
 
     /// 获取专辑封面的网络 URL（默认 480px），没有则返回 `None`。**不需要登录**。
