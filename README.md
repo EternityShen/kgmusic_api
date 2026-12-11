@@ -183,6 +183,7 @@ pub struct Song {
     pub song_url: Option<String>,  // 播放/下载直链
     pub album_image_url: Option<String>, // 专辑封面 URL
     pub lyrics: Option<String>,    // LRC 歌词
+    pub image_bytes: Option<Vec<u8>>, // 专辑封面图片原始字节（可选）
 }
 ```
 

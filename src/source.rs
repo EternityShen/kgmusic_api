@@ -46,6 +46,8 @@ pub struct Song {
     pub album_image_url: Option<String>,
     /// LRC 歌词文本（通过 [`MusicSource::lyrics`] 填充）。
     pub lyrics: Option<String>,
+    /// 专辑封面图片的原始字节（可选，按需填充，避免搜索结果序列化过大）。
+    pub image_bytes: Option<Vec<u8>>,
 }
 
 impl Song {
@@ -216,6 +218,7 @@ impl From<SearchResult> for Song {
             song_url: None,
             album_image_url: s.cover_url,
             lyrics: None,
+            image_bytes: None,
         }
     }
 }
