@@ -384,6 +384,8 @@ impl MusicSource {
         full.ext = resolved.song_url.ext;
         full.album_image_url = self.album_image_url(&song.album_id)?;
         full.lyrics = self.lyrics(&song.hash)?;
+        // 封面字节获取失败不影响整体，保持 None。
+        full.image_bytes = self.song_image_bytes(&song.album_id).ok().flatten();
         Ok(full)
     }
 
@@ -416,6 +418,13 @@ impl MusicSource {
     /// 通过歌曲 hash 获取专辑封面 URL（内部先查 album_id）。**不需要登录**。
     pub fn song_image_url(&self, hash: &str) -> Result<Option<String>> {
         self.api.fetch_song_cover_url(hash)
+    }
+
+    /// 获取专辑封面图片的原始字节，没有则返回 `None`。**不需要登录**。
+    ///
+    /// 内部先取封面 URL 再下载，可填充进 [`Song::image_bytes`]。
+    pub fn song_image_bytes(&self, album_id: &str) -> Result<Option<Vec<u8>>> {
+        self.api.fetch_album_cover(album_id)
     }
 
     // ============ 下载 ============
