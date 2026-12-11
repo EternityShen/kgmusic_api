@@ -46,7 +46,8 @@ pub struct Song {
     pub album_image_url: Option<String>,
     /// LRC 歌词文本（通过 [`MusicSource::lyrics`] 填充）。
     pub lyrics: Option<String>,
-    /// 专辑封面图片的原始字节（可选，按需填充，避免搜索结果序列化过大）。
+    /// 专辑封面图片的原始字节（可选）。[`MusicSource::search`] 会尝试自动填充，
+    /// 单首失败时保持 `None`；也可单独通过 [`MusicSource::song_image_bytes`] 填充。
     pub image_bytes: Option<Vec<u8>>,
 }
 
@@ -321,9 +322,22 @@ impl MusicSource {
     // ============ 搜索 ============
 
     /// 按关键词搜索歌曲，返回最多 `limit` 条结果。**不需要登录**。
+    ///
+    /// 返回的每首 [`Song`] 会尝试自动填充 [`Song::image_bytes`]（专辑封面图片字节）；
+    /// 单首封面获取失败不会影响整体，该首的 `image_bytes` 保持 `None`。
     pub fn search(&self, keyword: &str, limit: usize) -> Result<Vec<Song>> {
         let results = self.api.search(keyword, limit)?;
-        Ok(results.into_iter().map(Into::into).collect())
+        let mut songs = Vec::with_capacity(results.len());
+        for s in results {
+            let mut song: Song = s.into();
+            if !song.album_id.is_empty() {
+                if let Ok(Some(bytes)) = self.song_image_bytes(&song.album_id) {
+                    song.image_bytes = Some(bytes);
+                }
+            }
+            songs.push(song);
+        }
+        Ok(songs)
     }
 
     /// 按关键词搜索歌曲，只返回前 10 首。**不需要登录**。
